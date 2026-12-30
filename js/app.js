@@ -42,6 +42,7 @@
     traderNotes: {},
     drillStats: { total: 0, bucketOk: 0, actionOk: 0, streak: 0, bestStreak: 0, byCat: {} },
     aiConfig: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: '' },
+    deferredPrompt: null,
   };
 
   const DRILL_CAT_LABELS = {
@@ -264,9 +265,11 @@
     const strip = document.getElementById('lhb-summary-strip');
     strip.innerHTML = `
       <div class="metric-tile">
-        <span class="metric-k">两市成交额</span>
+        <span class="metric-lead-meta">
+          <span class="metric-k">两市成交额</span>
+          <span class="metric-sub ${E.pctClass(mkt.delta_pct)}">较前日 ${E.fmtPct(mkt.delta_pct)}</span>
+        </span>
         <span class="metric-v c-gold">${E.fmtYi(mkt.total_amt)}</span>
-        <span class="metric-sub ${E.pctClass(mkt.delta_pct)}">较前日 ${E.fmtPct(mkt.delta_pct)}</span>
       </div>
       <div class="metric-tile">
         <span class="metric-k">上榜 / 封板</span>
@@ -490,6 +493,8 @@
         const prevTag = s.prev_tag ? `<span class="tag tag-gold">${E.escHtml(s.prev_tag)}</span>` : '';
         const customMark = s.is_custom ? `<span class="tag tag-teal">自定义</span>` : '';
         const styleTip = (s.style_tags || []).slice(0, 2).join('/');
+        const buyTxt = s.buy > 0 ? E.fmtWanAbs(s.buy) : '-';
+        const sellTxt = s.sell > 0 ? E.fmtWanAbs(s.sell) : '-';
         return `
           <tr>
             <td class="seat-name-cell" data-edit-seat="${E.escHtml(s.name)}" title="点击修改游资标签（立即重算博弈分）">
@@ -500,9 +505,12 @@
                 ${styleTip ? `<span class="c-muted" style="font-size:10px;">${E.escHtml(styleTip)}</span>` : ''}
               </span>
             </td>
-            <td class="num c-up">${s.buy > 0 ? E.fmtWanAbs(s.buy) : '-'}</td>
-            <td class="num c-down">${s.sell > 0 ? E.fmtWanAbs(s.sell) : '-'}</td>
-            <td class="num ${E.pctClass(s.net)}">${E.fmtWan(s.net)}</td>
+            <td class="num c-up col-buy">${buyTxt}</td>
+            <td class="num c-down col-sell">${sellTxt}</td>
+            <td class="num ${E.pctClass(s.net)}">
+              <div>${E.fmtWan(s.net)}</div>
+              <div class="m-amt-detail">买${buyTxt} / 卖${sellTxt}</div>
+            </td>
           </tr>
         `;
       }).join('');
@@ -562,11 +570,11 @@
       <div>
         <div class="drawer-section-title">
           <span>买入前五（净买 ${E.fmtWan(lst.net_amt_wan)}）</span>
-          <span class="c-muted" style="font-size:10.5px;">点击任意营业部可自定义改标签</span>
+          <span class="c-muted" style="font-size:10.5px;">点击营业部改标签</span>
         </div>
         <div class="data-table-wrap">
-          <table class="data-table">
-            <thead><tr><th>席位 / 游资风格</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净额</th></tr></thead>
+          <table class="data-table seat-table">
+            <thead><tr><th>席位 / 游资风格</th><th class="num col-buy">买入</th><th class="num col-sell">卖出</th><th class="num">净额 / 明细</th></tr></thead>
             <tbody>${buildSeatRows(lst.buys, 'buy')}</tbody>
           </table>
         </div>
@@ -575,8 +583,8 @@
       <div>
         <div class="drawer-section-title"><span>卖出前五</span></div>
         <div class="data-table-wrap">
-          <table class="data-table">
-            <thead><tr><th>席位 / 游资风格</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净额</th></tr></thead>
+          <table class="data-table seat-table">
+            <thead><tr><th>席位 / 游资风格</th><th class="num col-buy">买入</th><th class="num col-sell">卖出</th><th class="num">净额 / 明细</th></tr></thead>
             <tbody>${buildSeatRows(lst.sells, 'sell')}</tbody>
           </table>
         </div>
@@ -642,9 +650,11 @@
 
     document.getElementById('mkt-metrics-strip').innerHTML = `
       <div class="metric-tile">
-        <span class="metric-k">两市成交额</span>
+        <span class="metric-lead-meta">
+          <span class="metric-k">两市成交额</span>
+          <span class="metric-sub ${E.pctClass(mkt.delta_pct)}">${mkt.delta_amt >= 0 ? '放量+' : '缩量'}${E.fmtYi(mkt.delta_amt)} (${E.fmtPct(mkt.delta_pct)})</span>
+        </span>
         <span class="metric-v c-gold">${E.fmtYi(mkt.total_amt)}</span>
-        <span class="metric-sub ${E.pctClass(mkt.delta_pct)}">${mkt.delta_amt >= 0 ? '放量+' : '缩量'}${E.fmtYi(mkt.delta_amt)} (${E.fmtPct(mkt.delta_pct)})</span>
       </div>
       <div class="metric-tile">
         <span class="metric-k">上证 / 深成</span>
@@ -1038,21 +1048,28 @@
       return;
     }
 
-    const seatRows = (arr) => (arr || []).map((s) => `
+    const seatRows = (arr) => (arr || []).map((s) => {
+      const buyTxt = s.buy > 0 ? E.fmtWanAbs(s.buy) : '-';
+      const sellTxt = s.sell > 0 ? E.fmtWanAbs(s.sell) : '-';
+      return `
       <tr>
-        <td>
-          <span>${E.escHtml(s.trader_name || (s.category === 'normal' ? '普通营业部' : s.short_name))}</span>
+        <td class="seat-name-cell">
+          <span class="seat-full">${E.escHtml(s.trader_name || (s.category === 'normal' ? '普通营业部' : s.short_name))}</span>
           <div class="seat-badges">
             <span class="tag ${E.categoryTagClass(s.category)}">${E.categoryShort(s.category, STATE.profiles)}</span>
             ${(s.style_tags || []).slice(0, 2).map((t) => `<span class="c-muted" style="font-size:10px;">${E.escHtml(t)}</span>`).join('')}
             ${s.prev_tag ? `<span class="tag tag-gold">${E.escHtml(s.prev_tag)}</span>` : ''}
           </div>
         </td>
-        <td class="num c-up">${s.buy > 0 ? E.fmtWanAbs(s.buy) : '-'}</td>
-        <td class="num c-down">${s.sell > 0 ? E.fmtWanAbs(s.sell) : '-'}</td>
-        <td class="num ${E.pctClass(s.net)}">${E.fmtWan(s.net)}</td>
+        <td class="num c-up col-buy">${buyTxt}</td>
+        <td class="num c-down col-sell">${sellTxt}</td>
+        <td class="num ${E.pctClass(s.net)}">
+          <div>${E.fmtWan(s.net)}</div>
+          <div class="m-amt-detail">买${buyTxt} / 卖${sellTxt}</div>
+        </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
     const reveal = STATE.drillRevealed;
     const nd = c.next_day;
@@ -1060,7 +1077,7 @@
     const actionCorrect = reveal && STATE.drillPredAction === c.best_action;
 
     const revealHtml = reveal ? `
-      <div class="reveal-box">
+      <div class="reveal-box" id="drill-reveal-anchor">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
           <b style="font-size:15px; color:var(--gold-soft);">${E.escHtml(c.name)} (${c.code}) · ${c.date}</b>
           <span class="tag ${bucketCorrect ? 'tag-emerald' : 'tag-up'}">${bucketCorrect ? '✓ 溢价命中' : '✗ 溢价偏差'} / ${actionCorrect ? '✓ 操作正确' : '操作待打磨'}</span>
@@ -1089,12 +1106,15 @@
       <div class="drill-layout">
         <div class="section-panel" style="margin:0;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:9px;">
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <b style="font-size:15px;">${reveal ? E.escHtml(c.name) : '盲测标的 · ██████'}</b>
               <span class="tag tag-gold">${DRILL_CAT_LABELS[c.category] || '综合'}</span>
               <span class="tag ${c.is_zt ? 'tag-up' : 'tag-muted'}">${c.is_zt ? (c.lbc > 1 ? c.lbc + '连板' : '首板') : E.fmtPct(c.pct)}</span>
             </div>
-            <span class="c-muted mono" style="font-size:11.5px;">${reveal ? c.date : '日期已隐藏'} · ${c.list_type === '3d' ? '三日榜' : '单日榜'}</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="c-muted mono" style="font-size:11.5px;">${reveal ? c.date : '日期已隐藏'} · ${c.list_type === '3d' ? '三日榜' : '单日榜'}</span>
+              ${!reveal ? '<button class="btn btn-sm drill-jump-btn" id="btn-drill-jump">↓ 去作答</button>' : ''}
+            </div>
           </div>
 
           <div class="drill-context-strip">
@@ -1110,22 +1130,22 @@
 
           <div class="drawer-section-title"><span>买入前五（净买 ${E.fmtWan(c.net_amt_wan)}）</span><span class="c-muted" style="font-size:10.5px;">买一占比 ${c.analysis.buy1_ratio}% · 量化 ${c.analysis.quant_share}%</span></div>
           <div class="data-table-wrap" style="margin-bottom:10px;">
-            <table class="data-table">
-              <thead><tr><th>游资 / 席位风格</th><th class="num">买</th><th class="num">卖</th><th class="num">净额</th></tr></thead>
+            <table class="data-table seat-table">
+              <thead><tr><th>游资 / 席位风格</th><th class="num col-buy">买</th><th class="num col-sell">卖</th><th class="num">净额 / 明细</th></tr></thead>
               <tbody>${seatRows(c.buys)}</tbody>
             </table>
           </div>
 
           <div class="drawer-section-title"><span>卖出前五</span></div>
           <div class="data-table-wrap">
-            <table class="data-table">
-              <thead><tr><th>游资 / 席位风格</th><th class="num">买</th><th class="num">卖</th><th class="num">净额</th></tr></thead>
+            <table class="data-table seat-table">
+              <thead><tr><th>游资 / 席位风格</th><th class="num col-buy">买</th><th class="num col-sell">卖</th><th class="num">净额 / 明细</th></tr></thead>
               <tbody>${seatRows(c.sells)}</tbody>
             </table>
           </div>
         </div>
 
-        <div class="section-panel" style="margin:0;">
+        <div class="section-panel" id="drill-answer-panel" style="margin:0;">
           <b style="font-size:14px;">第一步：预判次日溢价档位</b>
           <div class="choice-grid">
             ${BUCKET_OPTIONS.map((o) => {
@@ -1191,6 +1211,11 @@
     if (bOk) ds.byCat[c.category].ok += 1;
     writeLS(LS_KEYS.DRILL_STATS, ds);
     renderDrillTab();
+    if (window.innerWidth <= 820) {
+      setTimeout(() => {
+        document.getElementById('drill-reveal-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
   }
 
   /* -------------------- PLANBOOK DRAWER -------------------- */
@@ -1293,10 +1318,11 @@
 
     document.getElementById('settings-body').innerHTML = `
       <div class="section-panel" style="margin:0;">
-        <div class="drawer-section-title">联动入口</div>
+        <div class="drawer-section-title">手机安装与跨设备互通</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <a class="btn btn-gold" href="https://hanbinzhu743-wq.github.io/a-share-sim/" target="_blank" rel="noopener noreferrer">🎯 10万双盲模拟盘</a>
-          <a class="btn" href="https://www.kanpanba.com/" target="_blank" rel="noopener noreferrer">↗ 看盘吧官网</a>
+          <button class="btn btn-gold" id="btn-set-open-install">📲 手机安装与口令同步</button>
+          <a class="btn" href="https://hanbinzhu743-wq.github.io/a-share-sim/" target="_blank" rel="noopener noreferrer">🎯 10万模拟盘</a>
+          <a class="btn" href="https://www.kanpanba.com/" target="_blank" rel="noopener noreferrer">↗ 看盘吧</a>
         </div>
       </div>
 
@@ -1328,6 +1354,185 @@
     `;
   }
 
+  /* -------------------- MOBILE INSTALL & SYNC CODE -------------------- */
+  const APP_LIVE_URL = 'https://hanbinzhu743-wq.github.io/a-share-lhb/';
+
+  async function copyText(text, successMsg = '已复制到剪贴板') {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+        return true;
+      }
+    } catch (e) { /* fall back */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    showToast(ok ? successMsg : '自动复制受限，请长按手动复制');
+    return ok;
+  }
+
+  function encodeSyncCode() {
+    const payload = {
+      v: 1,
+      t: new Date().toISOString().slice(0, 10),
+      customSeats: STATE.customSeats,
+      planbook: STATE.planbook,
+      traderNotes: STATE.traderNotes,
+      drillStats: STATE.drillStats,
+    };
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'LHB-SYNC:' + btoa(bin);
+  }
+
+  function importSyncCode(raw) {
+    const text = String(raw || '').trim();
+    if (!text) {
+      showToast('请先粘贴同步口令或 JSON 内容');
+      return false;
+    }
+    let obj;
+    try {
+      if (text.startsWith('LHB-SYNC:')) {
+        const b64 = text.slice('LHB-SYNC:'.length).replace(/\s+/g, '');
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        obj = JSON.parse(new TextDecoder().decode(bytes));
+      } else {
+        obj = JSON.parse(text);
+      }
+    } catch (e) {
+      showToast('口令格式无法识别，请确认复制完整');
+      return false;
+    }
+    if (!obj || typeof obj !== 'object') {
+      showToast('口令内容无效');
+      return false;
+    }
+
+    let planCnt = 0;
+    let seatCnt = 0;
+    let noteCnt = 0;
+    if (obj.customSeats && typeof obj.customSeats === 'object') {
+      STATE.customSeats = Object.assign({}, STATE.customSeats, obj.customSeats);
+      seatCnt = Object.keys(obj.customSeats).length;
+      writeLS(LS_KEYS.CUSTOM_SEATS, STATE.customSeats);
+    }
+    if (Array.isArray(obj.planbook)) {
+      const merged = [...obj.planbook];
+      const seen = new Set(merged.map((p) => `${p.date}|${p.code}`));
+      STATE.planbook.forEach((p) => {
+        const key = `${p.date}|${p.code}`;
+        if (!seen.has(key)) merged.push(p);
+      });
+      STATE.planbook = merged;
+      planCnt = obj.planbook.length;
+      writeLS(LS_KEYS.PLANBOOK, STATE.planbook);
+    }
+    if (obj.traderNotes && typeof obj.traderNotes === 'object') {
+      STATE.traderNotes = Object.assign({}, STATE.traderNotes, obj.traderNotes);
+      noteCnt = Object.keys(obj.traderNotes).length;
+      writeLS(LS_KEYS.TRADER_NOTES, STATE.traderNotes);
+    }
+    if (obj.drillStats && typeof obj.drillStats === 'object') {
+      STATE.drillStats = Object.assign(
+        { total: 0, bucketOk: 0, actionOk: 0, streak: 0, bestStreak: 0, byCat: {} },
+        obj.drillStats
+      );
+      writeLS(LS_KEYS.DRILL_STATS, STATE.drillStats);
+    }
+    reapplyAllOverrides();
+    updatePlanBadge();
+    renderAllActive();
+    syncPlanbookVerification();
+    showToast(`导入成功：预案 ${planCnt} 条、自定义席位 ${seatCnt} 条、笔记 ${noteCnt} 条`);
+    return true;
+  }
+
+  function isStandaloneMode() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+      || window.navigator.standalone === true;
+  }
+
+  function openInstallDrawer() {
+    renderInstallDrawer();
+    document.getElementById('install-drawer').classList.add('open');
+  }
+
+  function renderInstallDrawer() {
+    const standalone = isStandaloneMode();
+    const canPrompt = !!STATE.deferredPrompt;
+    const planN = STATE.planbook.length;
+    const seatN = Object.keys(STATE.customSeats).length;
+    const noteN = Object.keys(STATE.traderNotes).length;
+
+    document.getElementById('install-body').innerHTML = `
+      <div class="section-panel" style="margin:0;">
+        <div class="drawer-section-title">
+          <span>📱 手机访问地址</span>
+          ${standalone ? '<span class="tag tag-emerald">已作为桌面 App 运行</span>' : '<span class="tag tag-gold">免审核 · 免费直连</span>'}
+        </div>
+        <div class="url-copy-row">
+          <span class="url-copy-text" id="install-url-txt">${APP_LIVE_URL}</span>
+          <button class="btn btn-sm btn-gold" id="btn-copy-app-url">复制网址</button>
+        </div>
+        ${canPrompt ? '<button class="btn btn-gold" id="btn-native-install" style="width:100%; height:40px; margin-top:10px;">📲 一键安装到手机桌面</button>' : ''}
+      </div>
+
+      <div class="section-panel" style="margin:0;">
+        <div class="drawer-section-title">方式一：iPhone / iPad 添加到主屏幕（Safari）</div>
+        <div class="install-step-list">
+          <div class="install-step"><span class="step-num">1</span><div class="install-step-body">在 <b>Safari 浏览器</b>打开上方网址（请勿在微信内直接添加）。</div></div>
+          <div class="install-step"><span class="step-num">2</span><div class="install-step-body">点击底部栏中间的 <b>分享按钮（方框带向上箭头 ⬆️）</b>。</div></div>
+          <div class="install-step"><span class="step-num">3</span><div class="install-step-body">向下滑动找到 <b>「添加到主屏幕」</b> → 点击右上角 <b>「添加」</b>，桌面即生成独立图标。</div></div>
+        </div>
+      </div>
+
+      <div class="section-panel" style="margin:0;">
+        <div class="drawer-section-title">方式二：安卓 / 鸿蒙手机安装</div>
+        <div class="install-step-list">
+          <div class="install-step"><span class="step-num">1</span><div class="install-step-body">使用 <b>Chrome / Edge / 华为 / 小米自带浏览器</b>打开上方网址。</div></div>
+          <div class="install-step"><span class="step-num">2</span><div class="install-step-body">点击浏览器右上角 <b>「⋮」菜单</b>（或底部工具栏图标）。</div></div>
+          <div class="install-step"><span class="step-num">3</span><div class="install-step-body">选择 <b>「安装应用」</b> 或 <b>「添加到主屏幕 / 桌面快捷方式」</b> 即可全屏使用。</div></div>
+        </div>
+      </div>
+
+      <div class="section-panel" style="margin:0;">
+        <div class="drawer-section-title">方式三：微信打开 & 模拟盘联动</div>
+        <div class="c-sec" style="font-size:12px; line-height:1.6;">
+          • <b>发给微信自己（文件传输助手）</b>：在手机微信点开网址后，点右上角 <b>「···」→「在默认浏览器打开」</b>，再按上方步骤添加到桌面。<br/>
+          • <b>已装「主力模拟盘」</b>：直接打开模拟盘右上角「⚙ 菜单」→ 点击 <b>「打开复盘 ↗」</b> 即可直达。
+        </div>
+      </div>
+
+      <div class="section-panel" style="margin:0;">
+        <div class="drawer-section-title">
+          <span>🔄 跨设备数据导入（免文件口令同步）</span>
+          <span class="c-muted" style="font-size:11px;">当前 ${planN}预案 / ${seatN}席位 / ${noteN}笔记</span>
+        </div>
+        <div class="c-muted" style="font-size:11.5px; margin-bottom:8px;">
+          电脑和手机浏览器数据各自独立。用下面的同步口令，发到微信/备忘录即可一键把预案本、自定义席位、认知笔记和盲测战绩导入手机。
+        </div>
+        <div class="sync-box">
+          <button class="btn btn-gold" id="btn-gen-sync-code">📤 生成并复制同步口令</button>
+          <textarea class="sync-textarea" id="sync-code-input" placeholder="把其他设备生成的 LHB-SYNC:... 口令（或备份 JSON）粘贴到这里…"></textarea>
+          <button class="btn" id="btn-import-sync-code">📥 导入同步口令</button>
+        </div>
+      </div>
+    `;
+  }
+
   function addCustomSeatDialog() {
     const pattern = window.prompt('输入营业部完整名称，或关键字（若用正则请加前缀 re:）：\n例如：国泰海通证券股份有限公司上海某路证券营业部');
     if (!pattern || !pattern.trim()) return;
@@ -1351,6 +1556,11 @@
 
   /* -------------------- EVENT DELEGATION -------------------- */
   function bindEvents() {
+    // WeChat banner close
+    document.getElementById('btn-close-wx')?.addEventListener('click', () => {
+      document.getElementById('wx-banner')?.classList.remove('show');
+    });
+
     // Tabs
     document.querySelectorAll('.dtab-btn, .bnav-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -1371,6 +1581,7 @@
 
     // Top bar actions
     document.getElementById('btn-open-plan').addEventListener('click', openPlanDrawer);
+    document.getElementById('btn-open-install')?.addEventListener('click', openInstallDrawer);
     document.getElementById('btn-open-settings').addEventListener('click', openSettingsDrawer);
     document.getElementById('btn-refresh').addEventListener('click', async () => {
       showToast('正在刷新最新数据快照…');
@@ -1383,10 +1594,27 @@
       }
     });
 
-    // Close drawers
+    // Close drawers + swipe down on header/handle to dismiss on mobile
     document.querySelectorAll('.drawer-backdrop').forEach((bd) => {
       bd.addEventListener('click', (e) => {
         if (e.target === bd) bd.classList.remove('open');
+      });
+      const panel = bd.querySelector('.drawer-panel');
+      const handle = bd.querySelector('.sheet-handle');
+      const head = bd.querySelector('.drawer-head');
+      [handle, head].forEach((zone) => {
+        if (!zone || !panel) return;
+        let startY = null;
+        zone.addEventListener('touchstart', (e) => {
+          if (window.innerWidth > 640 || !e.touches || !e.touches.length) return;
+          startY = e.touches[0].clientY;
+        }, { passive: true });
+        zone.addEventListener('touchend', (e) => {
+          if (startY == null || !e.changedTouches || !e.changedTouches.length) return;
+          const dy = e.changedTouches[0].clientY - startY;
+          startY = null;
+          if (dy > 60) bd.classList.remove('open');
+        }, { passive: true });
       });
     });
     document.querySelectorAll('[data-close]').forEach((btn) => {
@@ -1429,6 +1657,48 @@
       const swDate = e.target.closest('[data-switch-date]');
       if (swDate) {
         switchDate(swDate.dataset.switchDate);
+        return;
+      }
+      if (e.target.closest('#btn-drill-jump')) {
+        document.getElementById('drill-answer-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (e.target.closest('#btn-set-open-install')) {
+        document.getElementById('settings-drawer')?.classList.remove('open');
+        openInstallDrawer();
+        return;
+      }
+      if (e.target.closest('#btn-copy-app-url')) {
+        await copyText(APP_LIVE_URL, '已复制手机访问网址');
+        return;
+      }
+      if (e.target.closest('#btn-native-install')) {
+        if (!STATE.deferredPrompt) {
+          showToast('请按下方步骤通过浏览器菜单添加');
+          return;
+        }
+        STATE.deferredPrompt.prompt();
+        const choice = await STATE.deferredPrompt.userChoice;
+        STATE.deferredPrompt = null;
+        if (choice && choice.outcome === 'accepted') {
+          showToast('已发起安装到手机桌面');
+          document.getElementById('btn-open-install')?.style.setProperty('display', 'none');
+        }
+        renderInstallDrawer();
+        return;
+      }
+      if (e.target.closest('#btn-gen-sync-code')) {
+        const code = encodeSyncCode();
+        const ta = document.getElementById('sync-code-input');
+        if (ta) ta.value = code;
+        await copyText(code, '已生成并复制同步口令，发到另一台设备导入即可');
+        return;
+      }
+      if (e.target.closest('#btn-import-sync-code')) {
+        const ta = document.getElementById('sync-code-input');
+        if (importSyncCode(ta ? ta.value : '')) {
+          renderInstallDrawer();
+        }
         return;
       }
       const fChip = e.target.closest('[data-lhb-filter]');
@@ -1666,6 +1936,29 @@
   document.addEventListener('DOMContentLoaded', () => {
     loadPersisted();
     bindEvents();
+
+    // Detect standalone PWA mode & hide redundant install button
+    if (isStandaloneMode()) {
+      document.getElementById('btn-open-install')?.style.setProperty('display', 'none');
+    }
+    // Show subtle guidance banner inside WeChat in-app browser
+    if (/MicroMessenger/i.test(navigator.userAgent)) {
+      document.getElementById('wx-banner')?.classList.add('show');
+    }
+    // Capture native Android/Chrome install prompt
+    window.addEventListener('beforeinstallprompt', (ev) => {
+      ev.preventDefault();
+      STATE.deferredPrompt = ev;
+      if (document.getElementById('install-drawer')?.classList.contains('open')) {
+        renderInstallDrawer();
+      }
+    });
+    window.addEventListener('appinstalled', () => {
+      STATE.deferredPrompt = null;
+      document.getElementById('btn-open-install')?.style.setProperty('display', 'none');
+      showToast('已成功添加到手机桌面');
+    });
+
     initData(false);
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

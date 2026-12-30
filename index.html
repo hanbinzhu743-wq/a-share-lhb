@@ -18,6 +18,12 @@
 </head>
 <body>
   <div class="app-shell">
+    <!-- WeChat In-App Browser Notice -->
+    <div class="wx-banner" id="wx-banner" role="note">
+      <span>当前在微信内打开：点右上角「···」→「在默认浏览器打开」即可添加到手机桌面。</span>
+      <button class="wx-banner-close" id="btn-close-wx" aria-label="关闭提示">×</button>
+    </div>
+
     <!-- Top Header -->
     <header class="top-bar">
       <div class="brand-group">
@@ -33,6 +39,9 @@
         <button class="icon-btn" id="btn-open-plan" title="次日预案本">
           <span>📌</span><span class="btn-lbl">预案本</span>
           <span class="badge-count empty" id="plan-badge">0</span>
+        </button>
+        <button class="icon-btn" id="btn-open-install" title="安装到手机桌面与口令同步">
+          <span>📲</span><span class="btn-lbl">装到手机</span>
         </button>
         <button class="icon-btn compact" id="btn-refresh" title="刷新最新数据">🔄</button>
         <button class="icon-btn compact" id="btn-open-settings" title="设置与备份">⚙</button>
@@ -140,6 +149,7 @@
   <!-- Stock Detail Drawer -->
   <div class="drawer-backdrop" id="stock-drawer">
     <div class="drawer-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="drawer-head">
         <div class="drawer-title" id="sd-title">--</div>
         <button class="close-btn" data-close="stock-drawer" aria-label="关闭">×</button>
@@ -151,6 +161,7 @@
   <!-- Trader Profile Drawer -->
   <div class="drawer-backdrop" id="trader-drawer">
     <div class="drawer-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="drawer-head">
         <div class="drawer-title" id="td-title">--</div>
         <button class="close-btn" data-close="trader-drawer" aria-label="关闭">×</button>
@@ -162,6 +173,7 @@
   <!-- Planbook Drawer -->
   <div class="drawer-backdrop" id="plan-drawer">
     <div class="drawer-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="drawer-head">
         <div class="drawer-title">📌 次日预案本（自动回验）</div>
         <button class="close-btn" data-close="plan-drawer" aria-label="关闭">×</button>
@@ -170,9 +182,22 @@
     </div>
   </div>
 
+  <!-- Mobile Install & Cross-Device Sync Drawer -->
+  <div class="drawer-backdrop" id="install-drawer">
+    <div class="drawer-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="drawer-head">
+        <div class="drawer-title">📲 手机安装与跨设备导入</div>
+        <button class="close-btn" data-close="install-drawer" aria-label="关闭">×</button>
+      </div>
+      <div class="drawer-body" id="install-body"></div>
+    </div>
+  </div>
+
   <!-- Settings & Custom Seat Drawer -->
   <div class="drawer-backdrop" id="settings-drawer">
     <div class="drawer-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="drawer-head">
         <div class="drawer-title">⚙ 设置、自定义席位与备份</div>
         <button class="close-btn" data-close="settings-drawer" aria-label="关闭">×</button>
