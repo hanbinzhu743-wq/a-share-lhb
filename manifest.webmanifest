@@ -1,0 +1,31 @@
+{
+  "name": "龙虎榜博弈与短线复盘训练终端",
+  "short_name": "龙虎复盘",
+  "description": "A股龙虎榜游资博弈分析、涨停梯队量能研判与双盲训练PWA终端",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a0e16",
+  "theme_color": "#111722",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

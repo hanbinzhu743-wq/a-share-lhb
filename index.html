@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>龙虎榜博弈与短线复盘训练终端</title>
+  <meta name="description" content="A股龙虎榜游资博弈分析、涨停板块梯队与量能研判、游资近25日真实胜率图鉴与双盲复盘训练PWA终端。" />
+  <meta name="application-name" content="龙虎复盘" />
+  <meta name="theme-color" content="#111722" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="龙虎复盘" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <img src="./icon-192.png" alt="龙虎复盘" class="brand-logo" />
+        <h1 class="brand-title">龙虎复盘</h1>
+        <div class="date-nav" aria-label="交易日切换">
+          <button class="date-nav-btn" id="btn-prev-date" title="上一交易日">‹</button>
+          <select class="date-select" id="date-select" aria-label="选择交易日"></select>
+          <button class="date-nav-btn" id="btn-next-date" title="下一交易日">›</button>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btn-open-plan" title="次日预案本">
+          <span>📌</span><span class="btn-lbl">预案本</span>
+          <span class="badge-count empty" id="plan-badge">0</span>
+        </button>
+        <button class="icon-btn compact" id="btn-refresh" title="刷新最新数据">🔄</button>
+        <button class="icon-btn compact" id="btn-open-settings" title="设置与备份">⚙</button>
+      </div>
+    </header>
+
+    <!-- Desktop Navigation Tabs -->
+    <nav class="desktop-tabs" aria-label="主导航">
+      <button class="dtab-btn active" data-tab="lhb">📊 龙虎榜博弈</button>
+      <button class="dtab-btn" data-tab="sectors">🔥 板块与量能</button>
+      <button class="dtab-btn" data-tab="traders">📖 游资图鉴</button>
+      <button class="dtab-btn" data-tab="drill">🎯 盲测训练</button>
+    </nav>
+
+    <!-- Main Scroll Area -->
+    <main class="main-area">
+      <!-- TAB 1: LHB GAME THEORY -->
+      <section id="tab-lhb" class="tab-pane active" aria-label="龙虎榜博弈">
+        <div class="metrics-strip" id="lhb-summary-strip"></div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="lhb-search" placeholder="搜索股票、代码、板块、游资或营业部…" />
+          <select class="select-ctrl" id="lhb-sort" aria-label="龙虎榜排序">
+            <option value="score_desc">参考分 ↓</option>
+            <option value="net_desc">净买入 ↓</option>
+            <option value="net_asc">净买入 ↑</option>
+            <option value="pct_desc">涨跌幅 ↓</option>
+            <option value="score_asc">风险分 ↑</option>
+          </select>
+        </div>
+        <div class="chip-row" id="lhb-filter-chips"></div>
+        <div class="lhb-grid" id="lhb-list"></div>
+      </section>
+
+      <!-- TAB 2: SECTORS & VOLUME -->
+      <section id="tab-sectors" class="tab-pane" aria-label="板块与量能">
+        <div class="metrics-strip" id="mkt-metrics-strip"></div>
+        <div class="volume-hero">
+          <div class="chart-box">
+            <div class="chart-head">
+              <span class="chart-title">近18日 · 两市成交额 × 涨停家数</span>
+              <span class="chart-legend">
+                <span><i class="legend-dot" style="background:#f59e0b"></i>成交额</span>
+                <span><i class="legend-dot" style="background:#ef4444"></i>涨停数</span>
+              </span>
+            </div>
+            <div class="canvas-wrap tall">
+              <canvas id="market-trend-cv"></canvas>
+            </div>
+            <div class="c-muted" style="font-size:11px;">点击柱体可直接切换至对应交易日复盘数据。</div>
+          </div>
+          <div class="cycle-card" id="cycle-card"></div>
+        </div>
+        <div class="toolbar" style="justify-content:space-between;">
+          <div class="seg" id="sector-sub-seg">
+            <button class="seg-btn active" data-sub="wall">板块梯队墙</button>
+            <button class="seg-btn" data-sub="ladder">连板天梯</button>
+            <button class="seg-btn" data-sub="risk">炸板与跌停</button>
+          </div>
+          <span class="c-muted" id="sector-meta-hint" style="font-size:11.5px;"></span>
+        </div>
+        <div id="sector-content"></div>
+      </section>
+
+      <!-- TAB 3: YOUZI PROFILES & REAL STATS -->
+      <section id="tab-traders" class="tab-pane" aria-label="游资图鉴">
+        <div class="section-panel" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <div>
+            <b style="font-size:14px;">游资/量化席位真实胜率图鉴</b>
+            <div class="c-sec" id="traders-window-note" style="font-size:11.5px;">基于近 25 个交易日主买净额 ≥ 500万 的次日真实表现统计</div>
+          </div>
+          <button class="btn btn-sm" id="btn-add-custom-seat">+ 自定义席位映射</button>
+        </div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="trader-search" placeholder="搜索游资名称、标签或营业部…" />
+          <select class="select-ctrl" id="trader-sort" aria-label="游资排序">
+            <option value="verified_desc">验证样本 ↓</option>
+            <option value="high_open_desc">次日高开率 ↓</option>
+            <option value="avg_open_desc">平均开盘溢价 ↓</option>
+            <option value="red_close_desc">次日红盘率 ↓</option>
+            <option value="zt_rate_desc">连板封板率 ↓</option>
+            <option value="he_btn_desc">核按钮率 ↓</option>
+          </select>
+        </div>
+        <div class="chip-row" id="trader-cat-chips"></div>
+        <div class="trader-grid" id="trader-grid"></div>
+      </section>
+
+      <!-- TAB 4: BLIND DRILL CAMP -->
+      <section id="tab-drill" class="tab-pane" aria-label="盲测训练营">
+        <div class="drill-stats-bar" id="drill-stats-bar"></div>
+        <div class="chip-row" id="drill-cat-chips"></div>
+        <div id="drill-stage"></div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="移动端主导航">
+      <button class="bnav-btn active" data-tab="lhb"><span class="ico">📊</span><span>龙虎榜</span></button>
+      <button class="bnav-btn" data-tab="sectors"><span class="ico">🔥</span><span>板块量能</span></button>
+      <button class="bnav-btn" data-tab="traders"><span class="ico">📖</span><span>游资图鉴</span></button>
+      <button class="bnav-btn" data-tab="drill"><span class="ico">🎯</span><span>盲测训练</span></button>
+    </nav>
+  </div>
+
+  <!-- Stock Detail Drawer -->
+  <div class="drawer-backdrop" id="stock-drawer">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div class="drawer-title" id="sd-title">--</div>
+        <button class="close-btn" data-close="stock-drawer" aria-label="关闭">×</button>
+      </div>
+      <div class="drawer-body" id="sd-body"></div>
+    </div>
+  </div>
+
+  <!-- Trader Profile Drawer -->
+  <div class="drawer-backdrop" id="trader-drawer">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div class="drawer-title" id="td-title">--</div>
+        <button class="close-btn" data-close="trader-drawer" aria-label="关闭">×</button>
+      </div>
+      <div class="drawer-body" id="td-body"></div>
+    </div>
+  </div>
+
+  <!-- Planbook Drawer -->
+  <div class="drawer-backdrop" id="plan-drawer">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div class="drawer-title">📌 次日预案本（自动回验）</div>
+        <button class="close-btn" data-close="plan-drawer" aria-label="关闭">×</button>
+      </div>
+      <div class="drawer-body" id="plan-body"></div>
+    </div>
+  </div>
+
+  <!-- Settings & Custom Seat Drawer -->
+  <div class="drawer-backdrop" id="settings-drawer">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div class="drawer-title">⚙ 设置、自定义席位与备份</div>
+        <button class="close-btn" data-close="settings-drawer" aria-label="关闭">×</button>
+      </div>
+      <div class="drawer-body" id="settings-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/engine.js"></script>
+  <script src="./js/charts.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

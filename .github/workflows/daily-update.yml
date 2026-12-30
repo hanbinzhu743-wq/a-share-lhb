@@ -1,0 +1,39 @@
+name: 每日盘后更新龙虎榜与板块数据
+
+on:
+  schedule:
+    # 北京时间 17:35 & 18:40 (UTC 09:35 & 10:40)，周一至周五
+    - cron: '35 9 * * 1-5'
+    - cron: '40 10 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 配置 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 抓取最新盘后数据并回填次日实盘验证
+        run: python3 scripts/fetch_data.py --daily
+
+      - name: 自动提交数据变更
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --staged --quiet; then
+            echo "无新数据变化，跳过提交"
+          else
+            git commit -m "chore(data): 自动更新盘后龙虎榜与板块数据 $(TZ=Asia/Shanghai date +%Y-%m-%d)"
+            git push
+          fi
